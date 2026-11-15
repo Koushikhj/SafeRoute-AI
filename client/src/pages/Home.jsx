@@ -1,6 +1,13 @@
 
 import Navbar from "../components/Navbar"
-import { ShieldCheck, MapPin, Navigation } from "lucide-react"
+import {
+  ShieldCheck,
+  MapPin,
+  Navigation,
+  Route,
+  CloudSun,
+  Siren
+} from "lucide-react"
 import { Link } from "react-router-dom"
 
 function Home() {
@@ -10,7 +17,7 @@ function Home() {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="max-w-7xl mx-auto px-6 py-24 grid md:grid-cols-2 gap-12 items-center">
+      <section className="max-w-7xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-12 items-center">
 
         {/* Left Content */}
         <div>
@@ -87,6 +94,215 @@ function Home() {
 
         </div>
       </section>
+
+      {/* Features Section */}
+      <section className="max-w-7xl mx-auto px-6 py-16">
+
+        <div className="text-center mb-12">
+          <h2 className="text-3xl md:text-4xl font-bold">
+            Why Choose <span className="text-emerald-400">SafeRoute AI?</span>
+          </h2>
+
+          <p className="text-slate-400 mt-4">
+            Everything you need for a smarter and safer journey.
+          </p>
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+
+          {/* Feature 1 */}
+          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl hover:border-emerald-500 transition">
+            <Route size={32} className="text-emerald-400 mb-5" />
+            <h3 className="text-xl font-bold mb-3">
+              Smart Route Planning
+            </h3>
+            <p className="text-slate-400 text-sm leading-relaxed">
+              Explore route options and plan your journey with useful travel information.
+            </p>
+          </div>
+
+          {/* Feature 2 */}
+          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl hover:border-emerald-500 transition">
+            <ShieldCheck size={32} className="text-emerald-400 mb-5" />
+            <h3 className="text-xl font-bold mb-3">
+              Safety Analysis
+            </h3>
+            <p className="text-slate-400 text-sm leading-relaxed">
+              View safety information to make more informed travel decisions.
+            </p>
+          </div>
+
+          {/* Feature 3 */}
+          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl hover:border-emerald-500 transition">
+            <CloudSun size={32} className="text-emerald-400 mb-5" />
+            <h3 className="text-xl font-bold mb-3">
+              Weather Updates
+            </h3>
+            <p className="text-slate-400 text-sm leading-relaxed">
+              Stay informed about weather conditions during your journey.
+            </p>
+          </div>
+
+          {/* Feature 4 */}
+          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl hover:border-emerald-500 transition">
+            <Siren size={32} className="text-emerald-400 mb-5" />
+            <h3 className="text-xl font-bold mb-3">
+              Emergency Assistance
+            </h3>
+            <p className="text-slate-400 text-sm leading-relaxed">
+              Access emergency support features when you need assistance.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
+      {/* How It Works Section */}
+      <section className="max-w-7xl mx-auto px-6 py-16">
+
+        {/* Section Heading */}
+        <div className="text-center mb-14">
+          <h2 className="text-3xl md:text-4xl font-bold">
+            How <span className="text-emerald-400">SafeRoute AI</span> Works
+          </h2>
+
+          <p className="text-slate-400 mt-4">
+            Plan your journey in three simple steps.
+          </p>
+        </div>
+
+        {/* Steps */}
+        <div className="grid md:grid-cols-3 gap-8">
+
+          {/* Step 1 */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center hover:border-emerald-500 transition">
+            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/10 flex items-center justify-center mb-6">
+              <MapPin size={32} className="text-emerald-400" />
+            </div>
+
+            <span className="text-emerald-400 font-bold text-sm">
+              STEP 01
+            </span>
+
+            <h3 className="text-xl font-bold mt-3 mb-4">
+              Enter Your Journey
+            </h3>
+
+            <p className="text-slate-400 text-sm leading-relaxed">
+              Enter your starting location and destination to begin planning your journey.
+            </p>
+          </div>
+
+          {/* Step 2 */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center hover:border-emerald-500 transition">
+            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/10 flex items-center justify-center mb-6">
+              <Navigation size={32} className="text-emerald-400" />
+            </div>
+
+            <span className="text-emerald-400 font-bold text-sm">
+              STEP 02
+            </span>
+
+            <h3 className="text-xl font-bold mt-3 mb-4">
+              Explore Routes
+            </h3>
+
+            <p className="text-slate-400 text-sm leading-relaxed">
+              Explore available route options and compare useful journey information.
+            </p>
+          </div>
+
+          {/* Step 3 */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center hover:border-emerald-500 transition">
+            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/10 flex items-center justify-center mb-6">
+              <ShieldCheck size={32} className="text-emerald-400" />
+            </div>
+
+            <span className="text-emerald-400 font-bold text-sm">
+              STEP 03
+            </span>
+
+            <h3 className="text-xl font-bold mt-3 mb-4">
+              Review Route Safety
+            </h3>
+
+            <p className="text-slate-400 text-sm leading-relaxed">
+              Review available safety information and make an informed travel decision.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
+      {/* Footer Section */}
+      <footer className="bg-slate-900 border-t border-slate-800 mt-16">
+
+        <div className="max-w-7xl mx-auto px-6 py-12">
+
+          <div className="grid md:grid-cols-3 gap-10">
+
+            {/* Logo and Description */}
+            <div>
+              <div className="flex items-center gap-2 mb-4">
+                <ShieldCheck className="text-emerald-400" size={30} />
+
+                <h2 className="text-xl font-bold">
+                  SafeRoute <span className="text-emerald-400">AI</span>
+                </h2>
+              </div>
+
+              <p className="text-slate-400 text-sm leading-relaxed">
+                Making journeys smarter and safer through intelligent
+                route insights and travel assistance.
+              </p>
+            </div>
+
+            {/* Quick Links */}
+            <div>
+              <h3 className="font-bold text-lg mb-4">
+                Quick Links
+              </h3>
+
+              <div className="flex flex-col gap-3 text-slate-400 text-sm">
+                <Link to="/" className="hover:text-emerald-400">
+                  Home
+                </Link>
+
+                <Link to="/login" className="hover:text-emerald-400">
+                  Login
+                </Link>
+
+                <Link to="/register" className="hover:text-emerald-400">
+                  Register
+                </Link>
+              </div>
+            </div>
+
+            {/* Project Information */}
+            <div>
+              <h3 className="font-bold text-lg mb-4">
+                About SafeRoute AI
+              </h3>
+
+              <p className="text-slate-400 text-sm leading-relaxed">
+                A smart travel safety assistant designed to help
+                users explore routes and review travel safety information.
+              </p>
+            </div>
+
+          </div>
+
+          {/* Copyright */}
+          <div className="border-t border-slate-800 mt-10 pt-6 text-center">
+            <p className="text-slate-500 text-sm">
+              © {new Date().getFullYear()} SafeRoute AI.
+              All rights reserved.
+            </p>
+          </div>
+
+        </div>
+      </footer>
+
 
     </div>
   )
