@@ -1,9 +1,9 @@
 
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 
 export const protect = (req, res, next) => {
   try {
-    // Get token from Authorization header
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -13,18 +13,41 @@ export const protect = (req, res, next) => {
       });
     }
 
-    // Extract token
-    const token = authHeader.split(" ")[1];
+    if (!process.env.JWT_SECRET) {
+      console.error("JWT_SECRET is missing from environment variables.");
 
-    // Verify token
+      return res.status(500).json({
+        success: false,
+        message: "Authentication service configuration error.",
+      });
+    }
+
+    const token = authHeader.slice(7).trim();
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: "Not authorized. No token provided.",
+      });
+    }
+
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // Attach user information to request
+    if (
+      !decoded ||
+      typeof decoded !== "object" ||
+      !mongoose.isValidObjectId(decoded.id) ||
+      !["user", "admin"].includes(decoded.role)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "Not authorized. Invalid token payload.",
+      });
+    }
+
     req.user = decoded;
 
-    // Continue to the next middleware/controller
-    next();
-
+    return next();
   } catch (error) {
     if (error.name === "TokenExpiredError") {
       return res.status(401).json({
@@ -33,9 +56,21 @@ export const protect = (req, res, next) => {
       });
     }
 
-    return res.status(401).json({
+    if (
+      error.name === "JsonWebTokenError" ||
+      error.name === "NotBeforeError"
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "Not authorized. Invalid token.",
+      });
+    }
+
+    console.error("Authentication Middleware Error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: "Not authorized. Invalid token.",
+      message: "Authentication failed due to a server error.",
     });
   }
 };
