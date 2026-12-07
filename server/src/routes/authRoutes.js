@@ -5,6 +5,7 @@ import {
   registerUser,
   loginUser,
   getCurrentUser,
+  changePassword,
 } from "../controllers/authController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
@@ -17,5 +18,5 @@ router.post("/login", loginUser);
 
 // Protected route
 router.get("/me", protect, getCurrentUser);
-
+router.put("/change-password", protect, changePassword);
 export default router;

@@ -1,4 +1,6 @@
+
 import express from "express";
+import { protect } from "../middleware/authMiddleware.js";
 
 import {
   startJourney,
@@ -8,13 +10,11 @@ import {
 
 const router = express.Router();
 
-// Start a new journey
+// Protect all journey routes
+router.use(protect);
+
 router.post("/", startJourney);
-
-// Get user's journeys
 router.get("/my-journeys", getMyJourneys);
-
-// Complete a journey
 router.put("/:id/complete", completeJourney);
 
 export default router;

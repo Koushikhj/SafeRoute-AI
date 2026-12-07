@@ -1,20 +1,28 @@
+
 import express from "express";
+
+import { protect } from "../middleware/authMiddleware.js";
+import { adminOnly } from "../middleware/adminMiddleware.js";
 
 import {
   createWeather,
   getWeatherByLocation,
-  getAllWeather
+  getAllWeather,
+  getWeatherById,
+  updateWeather,
+  deleteWeather,
 } from "../controllers/weatherController.js";
 
 const router = express.Router();
 
-// Save weather information
-router.post("/", createWeather);
-
-// Get weather by location
-router.get("/:location", getWeatherByLocation);
-
-// Get all weather records
+// Public routes
 router.get("/", getAllWeather);
+router.get("/location/:location", getWeatherByLocation);
+router.get("/id/:id", getWeatherById);
+
+// Admin-only routes
+router.post("/", protect, adminOnly, createWeather);
+router.put("/:id", protect, adminOnly, updateWeather);
+router.delete("/:id", protect, adminOnly, deleteWeather);
 
 export default router;

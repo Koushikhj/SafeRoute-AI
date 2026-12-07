@@ -1,4 +1,8 @@
+
 import express from "express";
+
+import { protect } from "../middleware/authMiddleware.js";
+import { adminOnly } from "../middleware/adminMiddleware.js";
 
 import {
   createHelpCentre,
@@ -11,22 +15,14 @@ import {
 
 const router = express.Router();
 
-// Create help centre
-router.post("/", createHelpCentre);
-
-// Get all help centres
+// Public routes
 router.get("/", getAllHelpCentres);
-
-// Get nearby help centres
 router.get("/nearby", getNearbyHelpCentres);
-
-// Get help centre by ID
 router.get("/:id", getHelpCentreById);
 
-// Update help centre
-router.put("/:id", updateHelpCentre);
-
-// Delete help centre
-router.delete("/:id", deleteHelpCentre);
+// Admin-only routes
+router.post("/", protect, adminOnly, createHelpCentre);
+router.put("/:id", protect, adminOnly, updateHelpCentre);
+router.delete("/:id", protect, adminOnly, deleteHelpCentre);
 
 export default router;

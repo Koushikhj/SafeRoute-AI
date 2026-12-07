@@ -1,4 +1,25 @@
+
 import mongoose from "mongoose";
+
+const factorSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    impact: {
+      type: Number,
+      default: 0,
+      min: -100,
+      max: 100,
+    },
+  },
+  {
+    _id: false,
+  }
+);
 
 const safetyScoreSchema = new mongoose.Schema(
   {
@@ -23,27 +44,23 @@ const safetyScoreSchema = new mongoose.Schema(
     riskLevel: {
       type: String,
       enum: ["low", "medium", "high"],
-      default: "low",
+      required: true,
     },
 
-    factors: [
-      {
-        name: {
-          type: String,
-          required: true,
-        },
-        impact: {
-          type: Number,
-          default: 0,
-        },
-      },
-    ],
+    factors: {
+      type: [factorSchema],
+      default: [],
+    },
 
-    recommendations: [
-      {
-        type: String,
-      },
-    ],
+    recommendations: {
+      type: [
+        {
+          type: String,
+          trim: true,
+        },
+      ],
+      default: [],
+    },
 
     evaluatedAt: {
       type: Date,
@@ -54,6 +71,12 @@ const safetyScoreSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// Optimize safety score history queries
+safetyScoreSchema.index({ user: 1, createdAt: -1 });
+
+// Support journey-specific score lookups
+safetyScoreSchema.index({ user: 1, journey: 1 });
 
 const SafetyScore = mongoose.model(
   "SafetyScore",

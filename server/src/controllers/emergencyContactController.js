@@ -2,56 +2,42 @@
 import mongoose from "mongoose";
 import EmergencyContact from "../models/EmergencyContact.js";
 
+const ALLOWED_RELATIONSHIPS = [
+  "parent",
+  "sibling",
+  "friend",
+  "spouse",
+  "relative",
+  "other",
+];
+
+const isValidPhone = (phone) =>
+  typeof phone === "string" &&
+  /^\+?[0-9]{7,15}$/.test(phone.trim());
+
+const isDuplicateKeyError = (error) => error?.code === 11000;
+
 // ADD EMERGENCY CONTACT
 export const addEmergencyContact = async (req, res) => {
+  let session;
+
   try {
-    const { name, phone, relationship, isPrimary } = req.body;
+    session = await mongoose.startSession();
 
-    // Validate required fields
-    if (!name || !phone || !relationship) {
-      return res.status(400).json({
-        success: false,
-        message: "Name, phone, and relationship are required",
-      });
-    }
+    const { name, phone, relationship, isPrimary } = req.body ?? {};
 
-    // Validate name
-    if (typeof name !== "string" || !name.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide a valid name",
-      });
-    }
-
-    // Validate relationship
-    const allowedRelationships = [
-      "parent",
-      "sibling",
-      "friend",
-      "spouse",
-      "relative",
-      "other",
-    ];
-
-    if (!allowedRelationships.includes(relationship)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid relationship",
-      });
-    }
-
-    // Validate phone number
     if (
-      typeof phone !== "string" ||
-      !/^\+?[0-9]{7,15}$/.test(phone.trim())
+      typeof name !== "string" ||
+      !name.trim() ||
+      !isValidPhone(phone) ||
+      !ALLOWED_RELATIONSHIPS.includes(relationship)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Please provide a valid phone number",
+        message: "Please provide valid name, phone, and relationship",
       });
     }
 
-    // Validate isPrimary
     if (isPrimary !== undefined && typeof isPrimary !== "boolean") {
       return res.status(400).json({
         success: false,
@@ -59,49 +45,75 @@ export const addEmergencyContact = async (req, res) => {
       });
     }
 
-    // Check contact limit
-    const contactCount = await EmergencyContact.countDocuments({
-      user: req.user.id,
+    let newContact;
+    let limitReached = false;
+
+    await session.withTransaction(async () => {
+      const contactCount = await EmergencyContact.countDocuments({
+        user: req.user.id,
+      }).session(session);
+
+      if (contactCount >= 10) {
+        limitReached = true;
+        return;
+      }
+
+      const shouldBePrimary = isPrimary === true || contactCount === 0;
+
+      if (shouldBePrimary) {
+        await EmergencyContact.updateMany(
+          { user: req.user.id, isPrimary: true },
+          { $set: { isPrimary: false } },
+          { session }
+        );
+      }
+
+      const contacts = await EmergencyContact.create(
+        [
+          {
+            user: req.user.id,
+            name: name.trim(),
+            phone: phone.trim(),
+            relationship,
+            isPrimary: shouldBePrimary,
+          },
+        ],
+        { session }
+      );
+
+      newContact = contacts[0];
     });
 
-    if (contactCount >= 10) {
+    if (limitReached) {
       return res.status(400).json({
         success: false,
-        message: "You can add a maximum of 10 emergency contacts",
+        message: "Maximum of 10 emergency contacts allowed",
       });
     }
-
-    // First contact automatically becomes primary
-    const shouldBePrimary = isPrimary === true || contactCount === 0;
-
-    // If new contact is primary, unset existing primary
-    if (shouldBePrimary) {
-      await EmergencyContact.updateMany(
-        { user: req.user.id },
-        { $set: { isPrimary: false } }
-      );
-    }
-
-    const contact = await EmergencyContact.create({
-      user: req.user.id,
-      name: name.trim(),
-      phone: phone.trim(),
-      relationship,
-      isPrimary: shouldBePrimary,
-    });
 
     return res.status(201).json({
       success: true,
       message: "Emergency contact added successfully",
-      contact,
+      contact: newContact,
     });
   } catch (error) {
-    console.error("Add emergency contact error:", error);
+    if (isDuplicateKeyError(error)) {
+      return res.status(409).json({
+        success: false,
+        message: "A primary emergency contact already exists",
+      });
+    }
+
+    console.error("Add Emergency Contact Error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Server error while adding emergency contact",
+      message: "Failed to add emergency contact",
     });
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 };
 
@@ -110,10 +122,7 @@ export const getEmergencyContacts = async (req, res) => {
   try {
     const contacts = await EmergencyContact.find({
       user: req.user.id,
-    }).sort({
-      isPrimary: -1,
-      createdAt: -1,
-    });
+    }).sort({ isPrimary: -1, createdAt: -1 });
 
     return res.status(200).json({
       success: true,
@@ -121,40 +130,83 @@ export const getEmergencyContacts = async (req, res) => {
       contacts,
     });
   } catch (error) {
-    console.error("Get emergency contacts error:", error);
+    console.error("Get Emergency Contacts Error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Server error while fetching emergency contacts",
+      message: "Failed to fetch emergency contacts",
     });
   }
 };
 
-// UPDATE EMERGENCY CONTACT DETAILS
+// UPDATE EMERGENCY CONTACT
 export const updateEmergencyContact = async (req, res) => {
   try {
-    // Validate MongoDB ID
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    const { id } = req.params;
+    const body = req.body ?? {};
+
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid emergency contact ID",
       });
     }
 
-    const { name, phone, relationship } = req.body;
+    const allowedFields = ["name", "phone", "relationship"];
+    const fields = Object.keys(body);
 
-    // Primary status must be changed through the dedicated endpoint
-    if ("isPrimary" in req.body) {
+    if (
+      fields.length === 0 ||
+      fields.some((field) => !allowedFields.includes(field))
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Use the primary contact endpoint to change primary status",
+        message: "Provide valid fields to update",
       });
     }
 
-    const contact = await EmergencyContact.findOne({
-      _id: req.params.id,
-      user: req.user.id,
-    });
+    if (
+      body.name !== undefined &&
+      (typeof body.name !== "string" || !body.name.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must be a non-empty string",
+      });
+    }
+
+    if (body.phone !== undefined && !isValidPhone(body.phone)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid phone number",
+      });
+    }
+
+    if (
+      body.relationship !== undefined &&
+      !ALLOWED_RELATIONSHIPS.includes(body.relationship)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid relationship",
+      });
+    }
+
+    const updates = { ...body };
+
+    if (updates.name !== undefined) {
+      updates.name = updates.name.trim();
+    }
+
+    if (updates.phone !== undefined) {
+      updates.phone = updates.phone.trim();
+    }
+
+    const contact = await EmergencyContact.findOneAndUpdate(
+      { _id: id, user: req.user.id },
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
 
     if (!contact) {
       return res.status(404).json({
@@ -162,56 +214,6 @@ export const updateEmergencyContact = async (req, res) => {
         message: "Emergency contact not found",
       });
     }
-
-    // Validate and update name
-    if (name !== undefined) {
-      if (typeof name !== "string" || !name.trim()) {
-        return res.status(400).json({
-          success: false,
-          message: "Please provide a valid name",
-        });
-      }
-
-      contact.name = name.trim();
-    }
-
-    // Validate and update phone
-    if (phone !== undefined) {
-      if (
-        typeof phone !== "string" ||
-        !/^\+?[0-9]{7,15}$/.test(phone.trim())
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Please provide a valid phone number",
-        });
-      }
-
-      contact.phone = phone.trim();
-    }
-
-    // Validate and update relationship
-    if (relationship !== undefined) {
-      const allowedRelationships = [
-        "parent",
-        "sibling",
-        "friend",
-        "spouse",
-        "relative",
-        "other",
-      ];
-
-      if (!allowedRelationships.includes(relationship)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid relationship",
-        });
-      }
-
-      contact.relationship = relationship;
-    }
-
-    await contact.save();
 
     return res.status(200).json({
       success: true,
@@ -219,58 +221,67 @@ export const updateEmergencyContact = async (req, res) => {
       contact,
     });
   } catch (error) {
-    console.error("Update emergency contact error:", error);
+    console.error("Update Emergency Contact Error:", error);
+
+    if (
+      error.name === "ValidationError" ||
+      error.name === "CastError"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid emergency contact data",
+      });
+    }
 
     return res.status(500).json({
       success: false,
-      message: "Server error while updating emergency contact",
+      message: "Failed to update emergency contact",
     });
   }
 };
 
 // DELETE EMERGENCY CONTACT
 export const deleteEmergencyContact = async (req, res) => {
+  let session;
+
   try {
-    // Validate MongoDB ID
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    session = await mongoose.startSession();
+
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid emergency contact ID",
       });
     }
 
-    const contact = await EmergencyContact.findOne({
-      _id: req.params.id,
-      user: req.user.id,
+    let deletedContact;
+
+    await session.withTransaction(async () => {
+      deletedContact = await EmergencyContact.findOneAndDelete(
+        { _id: id, user: req.user.id },
+        { session }
+      );
+
+      if (deletedContact?.isPrimary) {
+        await EmergencyContact.findOneAndUpdate(
+          { user: req.user.id },
+          { $set: { isPrimary: true } },
+          {
+            sort: { createdAt: 1, _id: 1 },
+            new: true,
+            session,
+          }
+        );
+      }
     });
 
-    if (!contact) {
+    if (!deletedContact) {
       return res.status(404).json({
         success: false,
         message: "Emergency contact not found",
       });
-    }
-
-    const wasPrimary = contact.isPrimary;
-
-    await EmergencyContact.deleteOne({
-      _id: contact._id,
-      user: req.user.id,
-    });
-
-    // Promote the oldest remaining contact if the primary was deleted
-    if (wasPrimary) {
-      const nextPrimary = await EmergencyContact.findOne({
-        user: req.user.id,
-      }).sort({
-        createdAt: 1,
-        _id: 1,
-      });
-
-      if (nextPrimary) {
-        nextPrimary.isPrimary = true;
-        await nextPrimary.save();
-      }
     }
 
     return res.status(200).json({
@@ -278,59 +289,96 @@ export const deleteEmergencyContact = async (req, res) => {
       message: "Emergency contact deleted successfully",
     });
   } catch (error) {
-    console.error("Delete emergency contact error:", error);
+    if (isDuplicateKeyError(error)) {
+      return res.status(409).json({
+        success: false,
+        message: "Primary contact conflict. Please try again",
+      });
+    }
+
+    console.error("Delete Emergency Contact Error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Server error while deleting emergency contact",
+      message: "Failed to delete emergency contact",
     });
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 };
 
 // SET PRIMARY EMERGENCY CONTACT
 export const setPrimaryContact = async (req, res) => {
+  let session;
+
   try {
-    // Validate MongoDB ID
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    session = await mongoose.startSession();
+
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid emergency contact ID",
       });
     }
 
-    const contact = await EmergencyContact.findOne({
-      _id: req.params.id,
-      user: req.user.id,
+    let updatedContact;
+
+    await session.withTransaction(async () => {
+      const contact = await EmergencyContact.findOne({
+        _id: id,
+        user: req.user.id,
+      }).session(session);
+
+      if (!contact) {
+        return;
+      }
+
+      await EmergencyContact.updateMany(
+        { user: req.user.id, isPrimary: true },
+        { $set: { isPrimary: false } },
+        { session }
+      );
+
+      updatedContact = await EmergencyContact.findOneAndUpdate(
+        { _id: id, user: req.user.id },
+        { $set: { isPrimary: true } },
+        { new: true, session }
+      );
     });
 
-    if (!contact) {
+    if (!updatedContact) {
       return res.status(404).json({
         success: false,
         message: "Emergency contact not found",
       });
     }
 
-    // Unset all existing primary contacts
-    await EmergencyContact.updateMany(
-      { user: req.user.id },
-      { $set: { isPrimary: false } }
-    );
-
-    // Set selected contact as primary
-    contact.isPrimary = true;
-    await contact.save();
-
     return res.status(200).json({
       success: true,
       message: "Primary emergency contact updated successfully",
-      contact,
+      contact: updatedContact,
     });
   } catch (error) {
-    console.error("Set primary contact error:", error);
+    if (isDuplicateKeyError(error)) {
+      return res.status(409).json({
+        success: false,
+        message: "Primary contact conflict. Please try again",
+      });
+    }
+
+    console.error("Set Primary Contact Error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Server error while setting primary contact",
+      message: "Failed to set primary emergency contact",
     });
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 };

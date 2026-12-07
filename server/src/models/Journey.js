@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const journeySchema = new mongoose.Schema(
@@ -23,11 +24,13 @@ const journeySchema = new mongoose.Schema(
     distance: {
       type: Number,
       default: 0,
+      min: 0,
     },
 
     duration: {
       type: Number,
       default: 0,
+      min: 0,
     },
 
     status: {
@@ -45,8 +48,13 @@ const journeySchema = new mongoose.Schema(
       type: Date,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
+
+// Optimize user's journey history queries
+journeySchema.index({ user: 1, createdAt: -1 });
 
 const Journey = mongoose.model("Journey", journeySchema);
 

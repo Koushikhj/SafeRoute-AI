@@ -44,8 +44,15 @@ const emergencyContactSchema = new mongoose.Schema(
   }
 );
 
-// Efficiently find contacts belonging to a user
-emergencyContactSchema.index({ user: 1 });
+// Ensure each user has at most one primary contact
+emergencyContactSchema.index(
+  { user: 1, isPrimary: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { isPrimary: true },
+    name: "unique_primary_contact_per_user",
+  }
+);
 
 const EmergencyContact = mongoose.model(
   "EmergencyContact",

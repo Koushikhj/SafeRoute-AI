@@ -1,11 +1,12 @@
 
-import dotenv from "dotenv";
+import "dotenv/config";
+import dns from "node:dns";
+
 import app from "./app.js";
 import connectDB from "./config/db.js";
-import dns from "node:dns";
+
+// Configure DNS for MongoDB Atlas
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
-// Load environment variables
-dotenv.config();
 
 const PORT = process.env.PORT || 5000;
 

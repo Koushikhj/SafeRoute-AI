@@ -1,20 +1,24 @@
+
 import express from "express";
+import { protect } from "../middleware/authMiddleware.js";
 
 import {
   createSafetyScore,
   getMySafetyScores,
   getSafetyScoreById,
+  getSafetyScoreByJourney,
+  deleteSafetyScore,
 } from "../controllers/safetyScoreController.js";
 
 const router = express.Router();
 
-// Create a safety score
+// Protect all Safety Score APIs
+router.use(protect);
+
 router.post("/", createSafetyScore);
-
-// Get logged-in user's safety scores
 router.get("/my-scores", getMySafetyScores);
-
-// Get safety score by ID
+router.get("/journey/:journeyId", getSafetyScoreByJourney);
 router.get("/:id", getSafetyScoreById);
+router.delete("/:id", deleteSafetyScore);
 
 export default router;
