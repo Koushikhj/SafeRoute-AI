@@ -3,11 +3,57 @@ import {
   MapContainer,
   TileLayer,
   CircleMarker,
+  Marker,
   Popup,
   Polyline,
   useMap,
 } from "react-leaflet";
+import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+
+// Creates a Google Maps-style teardrop pin with an icon + label next to it
+function createHazardPinIcon(hazard) {
+  return L.divIcon({
+    className: "",
+    iconSize: [165, 42],
+    iconAnchor: [16, 40],
+    popupAnchor: [0, -38],
+    html: `
+      <div style="display: flex; align-items: center; gap: 6px; pointer-events: auto;">
+        <div style="
+          width: 32px;
+          height: 32px;
+          background-color: ${hazard.color};
+          border: 2.5px solid #ffffff;
+          border-radius: 50% 50% 50% 0;
+          transform: rotate(-45deg);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+          flex-shrink: 0;
+        ">
+          <span style="transform: rotate(45deg); font-size: 14px; line-height: 1;">
+            ${hazard.icon}
+          </span>
+        </div>
+        <span style="
+          color: ${hazard.labelColor};
+          font-size: 11px;
+          font-weight: 700;
+          background: rgba(255, 255, 255, 0.95);
+          padding: 2px 7px;
+          border-radius: 6px;
+          border: 1px solid rgba(0, 0, 0, 0.15);
+          box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+          white-space: nowrap;
+        ">
+          ${hazard.shortLabel}
+        </span>
+      </div>
+    `,
+  });
+}
 
 function MapUpdater({ start, end }) {
   const map = useMap();
@@ -73,7 +119,6 @@ function RoadRoute({
 
       try {
         // TODO (Backend Integration): Replace OSRM calls with your SafeRoute AI backend endpoint
-        // 1. Fetch direct routes
         let collected = await fetchOsrmWithWaypoint(
           start,
           end,
@@ -85,14 +130,12 @@ function RoadRoute({
           throw new Error("No road routes found between these locations.");
         }
 
-        // 2. If fewer than 4 routes returned, query real road detours via perpendicular waypoints
         if (collected.length < 4) {
           const midLat = (start[0] + end[0]) / 2;
           const midLng = (start[1] + end[1]) / 2;
           const dLat = end[0] - start[0];
           const dLng = end[1] - start[1];
 
-          // Perpendicular offsets (left, right, wider bypass) to snap onto different real roads
           const waypoints = [
             [midLat - dLng * 0.22, midLng + dLat * 0.22],
             [midLat + dLng * 0.22, midLng - dLat * 0.22],
@@ -109,7 +152,6 @@ function RoadRoute({
 
           for (const group of extraResults) {
             for (const candidate of group) {
-              // Avoid duplicate routes with nearly identical distance & duration
               const isDuplicate = collected.some(
                 (existing) =>
                   Math.abs(existing.distanceKm - candidate.distanceKm) < 0.25 &&
@@ -125,19 +167,116 @@ function RoadRoute({
         const mockProfiles = [
           {
             baseScore: 95,
-            highlights: ["Well-lit main avenues", "High pedestrian & CCTV coverage"],
+            toll: { hasToll: true, amount: "₹45 Toll" },
+            highlights: [
+              "Well-lit main highway",
+              "1 Toll Plaza (₹45)",
+              "High CCTV & patrol coverage",
+            ],
+            hazardTemplates: [
+              {
+                type: "toll",
+                icon: "🛣️",
+                shortLabel: "Toll Plaza (₹45)",
+                title: "Highway Toll Plaza",
+                detail: "FASTag & Cash lanes active — Fee: ₹45",
+                color: "#7c3aed",
+                labelColor: "#6d28d9",
+                ratio: 0.45,
+              },
+            ],
           },
           {
             baseScore: 84,
-            highlights: ["Active commercial roads", "Steady evening traffic"],
+            toll: { hasToll: true, amount: "₹65 Toll" },
+            highlights: [
+              "Active commercial highway",
+              "1 Toll Plaza (₹65)",
+              "Minor road construction",
+            ],
+            hazardTemplates: [
+              {
+                type: "toll",
+                icon: "🛣️",
+                shortLabel: "Toll Plaza (₹65)",
+                title: "Expressway Toll Booth",
+                detail: "NH Expressway Toll — Estimated fee: ₹65",
+                color: "#7c3aed",
+                labelColor: "#6d28d9",
+                ratio: 0.35,
+              },
+              {
+                type: "construction",
+                icon: "🚧",
+                shortLabel: "Road Work",
+                title: "Road Construction",
+                detail: "Flyover work — 1 lane narrowed, expect 5 min delay",
+                color: "#ea580c",
+                labelColor: "#c2410c",
+                ratio: 0.7,
+              },
+            ],
           },
           {
             baseScore: 71,
-            highlights: ["2 dimly lit stretches", "Moderate traffic flow"],
+            toll: { hasToll: false, amount: "Free (No Toll)" },
+            highlights: [
+              "Passes through Forest Reserve stretch",
+              "Low street lighting at night",
+            ],
+            hazardTemplates: [
+              {
+                type: "forest",
+                icon: "🌲",
+                shortLabel: "Forest Area",
+                title: "Forest Area Stretch (4.2 km)",
+                detail:
+                  "Dense tree cover, weak mobile signal & minimal streetlights",
+                color: "#15803d",
+                labelColor: "#166534",
+                ratio: 0.5,
+              },
+            ],
           },
           {
             baseScore: 56,
-            highlights: ["Isolated bypass segments", "Limited street lighting"],
+            toll: { hasToll: true, amount: "₹110 Toll" },
+            highlights: [
+              "Forest bypass + Heavy road construction",
+              "₹110 Toll Plaza on bypass",
+            ],
+            hazardTemplates: [
+              {
+                type: "forest",
+                icon: "🌲",
+                shortLabel: "Forest Zone",
+                title: "Isolated Forest Zone",
+                detail: "Wildlife crossing & zero street lighting",
+                color: "#15803d",
+                labelColor: "#166534",
+                ratio: 0.28,
+              },
+              {
+                type: "construction",
+                icon: "🚧",
+                shortLabel: "Construction",
+                title: "Active Road Construction",
+                detail: "Uneven gravel diversion for 1.8 km",
+                color: "#ea580c",
+                labelColor: "#c2410c",
+                ratio: 0.56,
+              },
+              {
+                type: "toll",
+                icon: "🛣️",
+                shortLabel: "Toll (₹110)",
+                title: "Bypass Toll Gate",
+                detail: "Estimated toll fee: ₹110",
+                color: "#7c3aed",
+                labelColor: "#6d28d9",
+                ratio: 0.82,
+              },
+            ],
           },
         ];
 
@@ -146,6 +285,25 @@ function RoadRoute({
         const routeOptions = collected.slice(0, 4).map((route, index) => {
           const profile = mockProfiles[index % mockProfiles.length];
           const safetyScore = Math.max(35, profile.baseScore - nightPenalty);
+          const totalPoints = route.coordinates.length;
+
+          const hazards = profile.hazardTemplates.map((h, hIdx) => {
+            const coordIndex = Math.min(
+              totalPoints - 1,
+              Math.max(1, Math.floor(totalPoints * h.ratio))
+            );
+            return {
+              id: `${index}-${hIdx}`,
+              type: h.type,
+              icon: h.icon,
+              shortLabel: h.shortLabel,
+              title: h.title,
+              detail: h.detail,
+              color: h.color,
+              labelColor: h.labelColor,
+              position: route.coordinates[coordIndex],
+            };
+          });
 
           return {
             id: index,
@@ -158,11 +316,9 @@ function RoadRoute({
                 : safetyScore >= 65
                 ? "Moderate"
                 : "Caution",
+            toll: profile.toll,
+            hazards,
             highlights: profile.highlights,
-            cautionPoint:
-              safetyScore < 80
-                ? route.coordinates[Math.floor(route.coordinates.length / 2)]
-                : null,
             coordinates: route.coordinates,
           };
         });
@@ -192,7 +348,6 @@ function RoadRoute({
     return "#ef4444";
   };
 
-  // Draw unselected routes first so the active route always renders on top
   const sortedRoutes = [...routes].sort((a, b) =>
     a.id === selectedRouteIndex ? 1 : b.id === selectedRouteIndex ? -1 : 0
   );
@@ -219,30 +374,66 @@ function RoadRoute({
         );
       })}
 
-      {selectedRoute?.cautionPoint && (
-        <CircleMarker
-          center={selectedRoute.cautionPoint}
-          radius={8}
-          pathOptions={{
-            color: "#f59e0b",
-            fillColor: "#f59e0b",
-            fillOpacity: 0.9,
-          }}
+      {/* Teardrop Pins with Icons & Labels on the Selected Route */}
+      {selectedRoute?.hazards?.map((hazard) => (
+        <Marker
+          key={hazard.id}
+          position={hazard.position}
+          icon={createHazardPinIcon(hazard)}
         >
           <Popup>
-            <strong>Safety Alert:</strong> {selectedRoute.highlights[0]}
+            <div className="text-xs leading-relaxed min-w-[180px]">
+              <p className="font-bold text-gray-900 text-sm mb-1">
+                {hazard.icon} {hazard.title}
+              </p>
+              <p className="text-gray-700">{hazard.detail}</p>
+            </div>
           </Popup>
-        </CircleMarker>
+        </Marker>
+      ))}
+
+      {/* Live Route Condition & Toll Banner on Top-Left of Map */}
+      {selectedRoute && !isLoadingRoutes && (
+        <div className="absolute top-3 left-12 z-[1000] max-w-[270px] bg-[#071426]/95 border border-gray-700 text-gray-100 p-3 rounded-xl shadow-lg text-xs space-y-1.5">
+          <div className="flex items-center justify-between gap-2 border-b border-gray-700/80 pb-1.5">
+            <span className="font-semibold text-emerald-400">
+              Route {selectedRoute.id + 1} Alerts
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded font-semibold ${
+                selectedRoute.toll?.hasToll
+                  ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
+                  : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+              }`}
+            >
+              🛣️ {selectedRoute.toll?.amount}
+            </span>
+          </div>
+
+          <ul className="space-y-1">
+            {selectedRoute.hazards.map((h) => (
+              <li key={h.id} className="text-gray-300 flex items-start gap-1.5">
+                <span>{h.icon}</span>
+                <span>
+                  <strong className="text-white">{h.title}:</strong> {h.detail}
+                </span>
+              </li>
+            ))}
+            <li className="text-[11px] text-gray-400 pt-0.5">
+              Click any pin on the map for details • Click & drag map to move
+            </li>
+          </ul>
+        </div>
       )}
 
       {isLoadingRoutes && (
-        <div className="absolute top-3 left-3 z-[1000] bg-[#10243A] border border-emerald-500/40 text-emerald-400 px-4 py-2 rounded-lg text-sm shadow">
+        <div className="absolute top-3 left-12 z-[1000] bg-[#10243A] border border-emerald-500/40 text-emerald-400 px-4 py-2 rounded-lg text-sm shadow">
           Finding 3–4 safest road routes...
         </div>
       )}
 
       {routeError && (
-        <div className="absolute top-3 left-3 z-[1000] bg-red-600 text-white px-3 py-2 rounded-lg text-sm">
+        <div className="absolute top-3 left-12 z-[1000] bg-red-600 text-white px-3 py-2 rounded-lg text-sm">
           {routeError}
         </div>
       )}
@@ -269,8 +460,9 @@ function MapView({
       <MapContainer
         center={[20.5937, 78.9629]}
         zoom={5}
-        scrollWheelZoom={true}
-        className="w-full h-full"
+        dragging={true}
+        scrollWheelZoom={false}
+        className="w-full h-full cursor-grab active:cursor-grabbing"
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -330,6 +522,15 @@ function MapView({
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />
             Caution
+          </span>
+          <span className="flex items-center gap-1.5 border-l border-gray-700 pl-2">
+            🌲 Forest
+          </span>
+          <span className="flex items-center gap-1.5">
+            🚧 Work
+          </span>
+          <span className="flex items-center gap-1.5">
+            🛣️ Toll
           </span>
         </div>
       )}
