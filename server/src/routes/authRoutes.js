@@ -10,13 +10,26 @@ import {
 
 import { protect } from "../middleware/authMiddleware.js";
 
+import {
+  loginLimiter,
+  registerLimiter,
+  passwordChangeLimiter,
+} from "../middleware/rateLimitMiddleware.js";
+
 const router = express.Router();
 
-// Public routes
-router.post("/register", registerUser);
-router.post("/login", loginUser);
+// Public routes with rate limiting
+router.post("/register", registerLimiter, registerUser);
+router.post("/login", loginLimiter, loginUser);
 
-// Protected route
+// Protected routes
 router.get("/me", protect, getCurrentUser);
-router.put("/change-password", protect, changePassword);
+
+router.put(
+  "/change-password",
+  protect,
+  passwordChangeLimiter,
+  changePassword
+);
+
 export default router;

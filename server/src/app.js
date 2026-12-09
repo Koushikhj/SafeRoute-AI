@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import { apiLimiter } from "./middleware/rateLimitMiddleware.js";
 
 import authRoutes from "./routes/authRoutes.js";
 import incidentRoutes from "./routes/incidentRoutes.js";
@@ -33,14 +34,18 @@ app.get("/api/health", (req, res) => {
 
 // API Routes
 app.use("/api/auth", authRoutes);
-app.use("/api/incidents", incidentRoutes);
-app.use("/api/emergency-contacts", emergencyContactRoutes);
+
+app.use("/api/incidents", apiLimiter, incidentRoutes);
+app.use("/api/emergency-contacts", apiLimiter, emergencyContactRoutes);
+
+// SOS is kept separate for dedicated emergency rate-limit handling.
 app.use("/api/sos", sosRoutes);
-app.use("/api/notifications", notificationRoutes);
-app.use("/api/journeys", journeyRoutes);
-app.use("/api/routes", routeRoutes);
-app.use("/api/help-centres", helpCentreRoutes);
-app.use("/api/safety-scores", safetyScoreRoutes);
-app.use("/api/weather", weatherRoutes);
+
+app.use("/api/notifications", apiLimiter, notificationRoutes);
+app.use("/api/journeys", apiLimiter, journeyRoutes);
+app.use("/api/routes", apiLimiter, routeRoutes);
+app.use("/api/help-centres", apiLimiter, helpCentreRoutes);
+app.use("/api/safety-scores", apiLimiter, safetyScoreRoutes);
+app.use("/api/weather", apiLimiter, weatherRoutes);
 
 export default app;

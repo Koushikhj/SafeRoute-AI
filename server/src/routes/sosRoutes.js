@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import {
@@ -8,14 +9,15 @@ import {
 } from "../controllers/sosController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
+import { sosLimiter } from "../middleware/rateLimitMiddleware.js";
 
 const router = express.Router();
 
 // All SOS routes require authentication
 router.use(protect);
 
-// Trigger a new SOS alert
-router.post("/", triggerSOS);
+// Trigger a new SOS alert with dedicated rate limiting
+router.post("/", sosLimiter, triggerSOS);
 
 // Get logged-in user's SOS alerts
 router.get("/", getMySOS);
