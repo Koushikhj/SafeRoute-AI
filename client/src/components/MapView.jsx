@@ -11,11 +11,90 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
+// Maps Open-Meteo WMO weather codes to icons, labels, and road safety notes
+function interpretWeatherCode(code) {
+  if (code === 0) {
+    return {
+      icon: "☀️",
+      condition: "Clear Sky",
+      advisory: "Good visibility & dry road surface",
+      color: "#eab308",
+      labelColor: "#a16207",
+      isWetOrLowVis: false,
+    };
+  }
+  if (code >= 1 && code <= 3) {
+    return {
+      icon: "⛅",
+      condition: "Partly Cloudy",
+      advisory: "Normal driving conditions",
+      color: "#0284c7",
+      labelColor: "#0369a1",
+      isWetOrLowVis: false,
+    };
+  }
+  if (code === 45 || code === 48) {
+    return {
+      icon: "🌫️",
+      condition: "Foggy",
+      advisory: "Low visibility — use fog lights & reduce speed",
+      color: "#64748b",
+      labelColor: "#334155",
+      isWetOrLowVis: true,
+    };
+  }
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    return {
+      icon: "🌧️",
+      condition: "Rain Showers",
+      advisory: "Wet & slippery road — maintain extra braking distance",
+      color: "#2563eb",
+      labelColor: "#1d4ed8",
+      isWetOrLowVis: true,
+    };
+  }
+  if (code >= 95) {
+    return {
+      icon: "⛈️",
+      condition: "Thunderstorm",
+      advisory: "Heavy rain & gusty winds — drive with high caution",
+      color: "#4f46e5",
+      labelColor: "#3730a3",
+      isWetOrLowVis: true,
+    };
+  }
+  return {
+    icon: "🌤️",
+    condition: "Mild Weather",
+    advisory: "Clear road conditions",
+    color: "#0ea5e9",
+    labelColor: "#0369a1",
+    isWetOrLowVis: false,
+  };
+}
+
+// Fetch live weather for a single [lat, lng] point via Open-Meteo (free, no key needed)
+async function fetchPointWeather([lat, lng], signal) {
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
+    `&current=temperature_2m,weather_code,wind_speed_10m`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error("Weather unavailable");
+  const data = await res.json();
+  const current = data.current;
+  const parsed = interpretWeatherCode(current.weather_code);
+  return {
+    temp: Math.round(current.temperature_2m),
+    wind: Math.round(current.wind_speed_10m),
+    ...parsed,
+  };
+}
+
 // Creates a Google Maps-style teardrop pin with an icon + label next to it
-function createHazardPinIcon(hazard) {
+function createMapPinIcon({ color, labelColor, icon, shortLabel }) {
   return L.divIcon({
     className: "",
-    iconSize: [165, 42],
+    iconSize: [175, 42],
     iconAnchor: [16, 40],
     popupAnchor: [0, -38],
     html: `
@@ -23,7 +102,7 @@ function createHazardPinIcon(hazard) {
         <div style="
           width: 32px;
           height: 32px;
-          background-color: ${hazard.color};
+          background-color: ${color};
           border: 2.5px solid #ffffff;
           border-radius: 50% 50% 50% 0;
           transform: rotate(-45deg);
@@ -34,11 +113,11 @@ function createHazardPinIcon(hazard) {
           flex-shrink: 0;
         ">
           <span style="transform: rotate(45deg); font-size: 14px; line-height: 1;">
-            ${hazard.icon}
+            ${icon}
           </span>
         </div>
         <span style="
-          color: ${hazard.labelColor};
+          color: ${labelColor};
           font-size: 11px;
           font-weight: 700;
           background: rgba(255, 255, 255, 0.95);
@@ -48,7 +127,7 @@ function createHazardPinIcon(hazard) {
           box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
           white-space: nowrap;
         ">
-          ${hazard.shortLabel}
+          ${shortLabel}
         </span>
       </div>
     `,
@@ -97,6 +176,8 @@ async function fetchOsrmWithWaypoint(start, end, waypoint, signal) {
 function RoadRoute({
   start,
   end,
+  startLocation,
+  destination,
   travelTime,
   onRoutesInfo,
   selectedRouteIndex,
@@ -118,7 +199,7 @@ function RoadRoute({
       onRoutesInfo([]);
 
       try {
-        // TODO (Backend Integration): Replace OSRM calls with your SafeRoute AI backend endpoint
+        // TODO (Backend Integration): Replace OSRM & Open-Meteo calls with your SafeRoute AI backend endpoint
         let collected = await fetchOsrmWithWaypoint(
           start,
           end,
@@ -182,7 +263,7 @@ function RoadRoute({
                 detail: "FASTag & Cash lanes active — Fee: ₹45",
                 color: "#7c3aed",
                 labelColor: "#6d28d9",
-                ratio: 0.45,
+                ratio: 0.42,
               },
             ],
           },
@@ -203,7 +284,7 @@ function RoadRoute({
                 detail: "NH Expressway Toll — Estimated fee: ₹65",
                 color: "#7c3aed",
                 labelColor: "#6d28d9",
-                ratio: 0.35,
+                ratio: 0.32,
               },
               {
                 type: "construction",
@@ -213,7 +294,7 @@ function RoadRoute({
                 detail: "Flyover work — 1 lane narrowed, expect 5 min delay",
                 color: "#ea580c",
                 labelColor: "#c2410c",
-                ratio: 0.7,
+                ratio: 0.68,
               },
             ],
           },
@@ -234,7 +315,7 @@ function RoadRoute({
                   "Dense tree cover, weak mobile signal & minimal streetlights",
                 color: "#15803d",
                 labelColor: "#166534",
-                ratio: 0.5,
+                ratio: 0.48,
               },
             ],
           },
@@ -254,7 +335,7 @@ function RoadRoute({
                 detail: "Wildlife crossing & zero street lighting",
                 color: "#15803d",
                 labelColor: "#166534",
-                ratio: 0.28,
+                ratio: 0.26,
               },
               {
                 type: "construction",
@@ -264,7 +345,7 @@ function RoadRoute({
                 detail: "Uneven gravel diversion for 1.8 km",
                 color: "#ea580c",
                 labelColor: "#c2410c",
-                ratio: 0.56,
+                ratio: 0.54,
               },
               {
                 type: "toll",
@@ -282,46 +363,97 @@ function RoadRoute({
 
         const nightPenalty = travelTime === "night" ? 10 : 0;
 
-        const routeOptions = collected.slice(0, 4).map((route, index) => {
-          const profile = mockProfiles[index % mockProfiles.length];
-          const safetyScore = Math.max(35, profile.baseScore - nightPenalty);
-          const totalPoints = route.coordinates.length;
+        // Fetch live weather along Start, Mid-route, and Destination for each route
+        const routeOptions = await Promise.all(
+          collected.slice(0, 4).map(async (route, index) => {
+            const profile = mockProfiles[index % mockProfiles.length];
+            const totalPoints = route.coordinates.length;
 
-          const hazards = profile.hazardTemplates.map((h, hIdx) => {
-            const coordIndex = Math.min(
-              totalPoints - 1,
-              Math.max(1, Math.floor(totalPoints * h.ratio))
+            const startPt = route.coordinates[0];
+            const quarterPt =
+              route.coordinates[Math.floor(totalPoints * 0.25)] || startPt;
+            const midPt =
+              route.coordinates[Math.floor(totalPoints * 0.5)] || startPt;
+            const threeQuarterPt =
+              route.coordinates[Math.floor(totalPoints * 0.75)] || end;
+            const endPt = route.coordinates[totalPoints - 1] || end;
+
+            // Sample weather at Start, Midpoint, and Destination
+            const [startW, midW, endW] = await Promise.all([
+              fetchPointWeather(startPt, controller.signal).catch(() => null),
+              fetchPointWeather(midPt, controller.signal).catch(() => null),
+              fetchPointWeather(endPt, controller.signal).catch(() => null),
+            ]);
+
+            const weatherCheckpoints = [
+              startW && {
+                id: `w-start-${index}`,
+                segment: startLocation || "Start",
+                position: quarterPt,
+                ...startW,
+              },
+              midW && {
+                id: `w-mid-${index}`,
+                segment: "Mid-Route",
+                position: midPt,
+                ...midW,
+              },
+              endW && {
+                id: `w-end-${index}`,
+                segment: destination || "Destination",
+                position: threeQuarterPt,
+                ...endW,
+              },
+            ].filter(Boolean);
+
+            const hasBadWeather = weatherCheckpoints.some(
+              (w) => w.isWetOrLowVis
             );
-            return {
-              id: `${index}-${hIdx}`,
-              type: h.type,
-              icon: h.icon,
-              shortLabel: h.shortLabel,
-              title: h.title,
-              detail: h.detail,
-              color: h.color,
-              labelColor: h.labelColor,
-              position: route.coordinates[coordIndex],
-            };
-          });
+            const weatherPenalty = hasBadWeather ? 5 : 0;
+            const safetyScore = Math.max(
+              35,
+              profile.baseScore - nightPenalty - weatherPenalty
+            );
 
-          return {
-            id: index,
-            distance: route.distanceKm.toFixed(2),
-            duration: route.durationMin,
-            safetyScore,
-            riskLevel:
-              safetyScore >= 80
-                ? "Safe"
-                : safetyScore >= 65
-                ? "Moderate"
-                : "Caution",
-            toll: profile.toll,
-            hazards,
-            highlights: profile.highlights,
-            coordinates: route.coordinates,
-          };
-        });
+            const hazards = profile.hazardTemplates.map((h, hIdx) => {
+              const coordIndex = Math.min(
+                totalPoints - 1,
+                Math.max(1, Math.floor(totalPoints * h.ratio))
+              );
+              return {
+                id: `${index}-${hIdx}`,
+                type: h.type,
+                icon: h.icon,
+                shortLabel: h.shortLabel,
+                title: h.title,
+                detail: h.detail,
+                color: h.color,
+                labelColor: h.labelColor,
+                position: route.coordinates[coordIndex],
+              };
+            });
+
+            return {
+              id: index,
+              distance: route.distanceKm.toFixed(2),
+              duration: route.durationMin,
+              safetyScore,
+              riskLevel:
+                safetyScore >= 80
+                  ? "Safe"
+                  : safetyScore >= 65
+                  ? "Moderate"
+                  : "Caution",
+              toll: profile.toll,
+              hazards,
+              weatherCheckpoints,
+              highlights: hasBadWeather
+                ? [...profile.highlights, "Weather caution along route"]
+                : profile.highlights,
+              coordinates: route.coordinates,
+            };
+          })
+        );
 
         setRoutes(routeOptions);
         onRoutesInfo(routeOptions);
@@ -374,12 +506,12 @@ function RoadRoute({
         );
       })}
 
-      {/* Teardrop Pins with Icons & Labels on the Selected Route */}
+      {/* Teardrop Pins for Forest, Construction & Toll */}
       {selectedRoute?.hazards?.map((hazard) => (
         <Marker
           key={hazard.id}
           position={hazard.position}
-          icon={createHazardPinIcon(hazard)}
+          icon={createMapPinIcon(hazard)}
         >
           <Popup>
             <div className="text-xs leading-relaxed min-w-[180px]">
@@ -392,9 +524,33 @@ function RoadRoute({
         </Marker>
       ))}
 
-      {/* Live Route Condition & Toll Banner on Top-Left of Map */}
+      {/* Teardrop Pins for Weather Along Entire Route (Start, Mid-Route, Destination) */}
+      {selectedRoute?.weatherCheckpoints?.map((w) => (
+        <Marker
+          key={w.id}
+          position={w.position}
+          icon={createMapPinIcon({
+            color: w.color,
+            labelColor: w.labelColor,
+            icon: w.icon,
+            shortLabel: `${w.temp}°C • ${w.condition}`,
+          })}
+        >
+          <Popup>
+            <div className="text-xs leading-relaxed min-w-[190px]">
+              <p className="font-bold text-gray-900 text-sm mb-1">
+                {w.icon} {w.segment}: {w.temp}°C ({w.condition})
+              </p>
+              <p className="text-gray-700">Wind: {w.wind} km/h</p>
+              <p className="text-gray-800 font-medium mt-1">{w.advisory}</p>
+            </div>
+          </Popup>
+        </Marker>
+      ))}
+
+      {/* Top-Left Card: Route Alerts + Toll */}
       {selectedRoute && !isLoadingRoutes && (
-        <div className="absolute top-3 left-12 z-[1000] max-w-[270px] bg-[#071426]/95 border border-gray-700 text-gray-100 p-3 rounded-xl shadow-lg text-xs space-y-1.5">
+        <div className="absolute top-3 left-12 z-[1000] max-w-[260px] bg-[#071426]/95 border border-gray-700 text-gray-100 p-3 rounded-xl shadow-lg text-xs space-y-1.5">
           <div className="flex items-center justify-between gap-2 border-b border-gray-700/80 pb-1.5">
             <span className="font-semibold text-emerald-400">
               Route {selectedRoute.id + 1} Alerts
@@ -419,16 +575,37 @@ function RoadRoute({
                 </span>
               </li>
             ))}
-            <li className="text-[11px] text-gray-400 pt-0.5">
-              Click any pin on the map for details • Click & drag map to move
-            </li>
+          </ul>
+        </div>
+      )}
+
+      {/* Top-Right Card: Entire Route Weather Forecast (Start -> Mid -> Destination) */}
+      {selectedRoute?.weatherCheckpoints?.length > 0 && !isLoadingRoutes && (
+        <div className="absolute top-3 right-3 z-[1000] max-w-[240px] bg-[#071426]/95 border border-sky-500/40 text-gray-100 p-3 rounded-xl shadow-lg text-xs space-y-1.5">
+          <p className="font-semibold text-sky-400 border-b border-gray-700/80 pb-1">
+            🌦️ Entire Route Weather
+          </p>
+          <ul className="space-y-1">
+            {selectedRoute.weatherCheckpoints.map((w) => (
+              <li
+                key={w.id}
+                className="flex items-center justify-between gap-2 text-gray-200"
+              >
+                <span className="truncate max-w-[115px] text-gray-400">
+                  {w.segment}:
+                </span>
+                <span className="font-semibold whitespace-nowrap">
+                  {w.icon} {w.temp}°C {w.condition}
+                </span>
+              </li>
+            ))}
           </ul>
         </div>
       )}
 
       {isLoadingRoutes && (
         <div className="absolute top-3 left-12 z-[1000] bg-[#10243A] border border-emerald-500/40 text-emerald-400 px-4 py-2 rounded-lg text-sm shadow">
-          Finding 3–4 safest road routes...
+          Loading routes & live route weather...
         </div>
       )}
 
@@ -456,7 +633,7 @@ function MapView({
   const locationsAvailable = start && end;
 
   return (
-    <div className="w-full h-[420px] rounded-xl overflow-hidden border border-gray-700 relative">
+    <div className="w-full h-[440px] rounded-xl overflow-hidden border border-gray-700 relative">
       <MapContainer
         center={[20.5937, 78.9629]}
         zoom={5}
@@ -500,6 +677,8 @@ function MapView({
             <RoadRoute
               start={start}
               end={end}
+              startLocation={startLocation}
+              destination={destination}
               travelTime={travelTime}
               onRoutesInfo={onRoutesInfo}
               selectedRouteIndex={selectedRouteIndex}
@@ -531,6 +710,9 @@ function MapView({
           </span>
           <span className="flex items-center gap-1.5">
             🛣️ Toll
+          </span>
+          <span className="flex items-center gap-1.5">
+            🌦️ Weather
           </span>
         </div>
       )}
