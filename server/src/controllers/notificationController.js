@@ -2,12 +2,12 @@
 import Notification from "../models/Notification.js";
 import { sendMockSMS } from "../services/mockSmsService.js";
 
-// @desc    Get logged-in user's notification history
-// @route   GET /api/notifications
-// @access  Private
+// ==========================================
+// 1. GET MY NOTIFICATIONS
+// GET /api/notifications
+// ==========================================
 export const getMyNotifications = async (req, res) => {
   try {
-    // Pagination values
     const page = Math.max(
       1,
       parseInt(req.query.page, 10) || 1
@@ -20,7 +20,7 @@ export const getMyNotifications = async (req, res) => {
 
     const skip = (page - 1) * limit;
 
-    // Find only notifications belonging to logged-in user
+    // Retrieve notifications belonging to logged-in user
     const notifications = await Notification.find({
       user: req.user.id,
     })
@@ -32,10 +32,10 @@ export const getMyNotifications = async (req, res) => {
       )
       .lean();
 
-    // Total notification count
-    const totalNotifications = await Notification.countDocuments({
-      user: req.user.id,
-    });
+    const totalNotifications =
+      await Notification.countDocuments({
+        user: req.user.id,
+      });
 
     return res.status(200).json({
       success: true,
@@ -49,7 +49,7 @@ export const getMyNotifications = async (req, res) => {
       notifications,
     });
   } catch (error) {
-    console.error("Get Notifications Error:", error);
+    console.error("Get Notifications Error:", error.name);
 
     return res.status(500).json({
       success: false,
@@ -58,12 +58,18 @@ export const getMyNotifications = async (req, res) => {
   }
 };
 
+// ==========================================
+// 2. RETRY LEGACY PENDING NOTIFICATIONS
+// POST /api/notifications/retry
+// ==========================================
 export const retryPendingNotifications = async (req, res) => {
   try {
-    // Find pending notifications belonging to this user
+    // Only process legacy pending SMS notifications.
+    // Never process Telegram notifications using mock SMS.
     const pendingNotifications = await Notification.find({
       user: req.user.id,
       status: "pending",
+      channel: "sms",
     })
       .sort({ createdAt: 1 })
       .limit(50);
@@ -71,7 +77,9 @@ export const retryPendingNotifications = async (req, res) => {
     if (pendingNotifications.length === 0) {
       return res.status(200).json({
         success: true,
-        message: "No pending notifications found",
+        message:
+          "No pending legacy SMS notifications found. " +
+          "Automatic Telegram retries are disabled.",
         processed: 0,
         simulated: 0,
         failed: 0,
@@ -89,14 +97,20 @@ export const retryPendingNotifications = async (req, res) => {
 
       if (result.success) {
         notification.status = "simulated";
+
         notification.providerMessageId =
           result.providerMessageId;
+
         notification.failureReason = null;
+        notification.sentAt = null;
+
         simulated++;
       } else {
         notification.status = "failed";
         notification.failureReason = result.message;
         notification.providerMessageId = null;
+        notification.sentAt = null;
+
         failed++;
       }
 
@@ -105,13 +119,18 @@ export const retryPendingNotifications = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Pending notifications processed",
+      message:
+        "Legacy SMS processing completed. " +
+        "Automatic Telegram retries are disabled.",
       processed: pendingNotifications.length,
       simulated,
       failed,
     });
   } catch (error) {
-    console.error("Retry Notifications Error:", error);
+    console.error(
+      "Retry Notifications Error:",
+      error.name
+    );
 
     return res.status(500).json({
       success: false,
@@ -120,11 +139,14 @@ export const retryPendingNotifications = async (req, res) => {
   }
 };
 
+// ==========================================
+// 3. GET NOTIFICATION STATISTICS
+// GET /api/notifications/stats
+// ==========================================
 export const getNotificationStats = async (req, res) => {
   try {
     const userId = req.user.id;
 
-    // Count notifications by status
     const [
       total,
       pending,
@@ -132,19 +154,25 @@ export const getNotificationStats = async (req, res) => {
       sent,
       failed,
     ] = await Promise.all([
-      Notification.countDocuments({ user: userId }),
+      Notification.countDocuments({
+        user: userId,
+      }),
+
       Notification.countDocuments({
         user: userId,
         status: "pending",
       }),
+
       Notification.countDocuments({
         user: userId,
         status: "simulated",
       }),
+
       Notification.countDocuments({
         user: userId,
         status: "sent",
       }),
+
       Notification.countDocuments({
         user: userId,
         status: "failed",
@@ -153,7 +181,8 @@ export const getNotificationStats = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Notification statistics retrieved successfully",
+      message:
+        "Notification statistics retrieved successfully",
       statistics: {
         total,
         pending,
@@ -163,7 +192,10 @@ export const getNotificationStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Notification Statistics Error:", error);
+    console.error(
+      "Notification Statistics Error:",
+      error.name
+    );
 
     return res.status(500).json({
       success: false,
@@ -171,4 +203,3 @@ export const getNotificationStats = async (req, res) => {
     });
   }
 };
-

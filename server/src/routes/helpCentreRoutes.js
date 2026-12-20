@@ -13,11 +13,19 @@ import {
   deleteHelpCentre,
 } from "../controllers/helpCentreController.js";
 
+import {
+  getLiveHelpCentres,
+} from "../controllers/liveHelpCentreController.js";
+
 const router = express.Router();
 
 // Public routes
 router.get("/", getAllHelpCentres);
 router.get("/nearby", getNearbyHelpCentres);
+
+// Live OpenStreetMap Help Centres
+router.get("/live", getLiveHelpCentres);
+
 router.get("/:id", getHelpCentreById);
 
 // Admin-only routes

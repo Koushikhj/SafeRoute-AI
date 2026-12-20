@@ -27,10 +27,10 @@ const helpCentreSchema = new mongoose.Schema(
     },
 
     phone: {
-      type: String,
-      required: true,
-    },
-
+  type: String,
+  trim: true,
+  default: null,
+},
     location: {
       type: {
         type: String,

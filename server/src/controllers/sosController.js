@@ -241,3 +241,30 @@ export const cancelSOS = async (req, res) => {
     });
   }
 };
+
+// ==========================================
+// 5. GET ALL SOS ALERTS (ADMIN ONLY)
+// GET /api/sos/admin/all
+// ==========================================
+export const getAllSOS = async (req, res) => {
+  try {
+    const sosAlerts = await SOS.find()
+      .populate("user", "name email")
+      .sort({ createdAt: -1 })
+      .limit(200);
+
+    return res.status(200).json({
+      success: true,
+      count: sosAlerts.length,
+      sosAlerts,
+    });
+  } catch (error) {
+    console.error("Get All SOS Alerts Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve all SOS alerts",
+    });
+  }
+};
+

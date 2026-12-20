@@ -1,79 +1,169 @@
 
 import EmergencyContact from "../models/EmergencyContact.js";
 import Notification from "../models/Notification.js";
-import { sendMockSMS } from "./mockSmsService.js";
+import User from "../models/User.js";
+import { sendTelegramNotification } from "./n8nService.js";
 
 export const createSOSNotifications = async (sos) => {
   try {
+    // Find only verified and enabled Telegram contacts
     const contacts = await EmergencyContact.find({
       user: sos.user,
+      telegramVerified: true,
+      telegramEnabled: true,
+      telegramChatId: {
+        $regex: /^[1-9]\d{0,15}$/,
+      },
     });
 
     if (contacts.length === 0) {
       return {
         success: false,
-        message: "No emergency contacts found",
+        message: "No verified Telegram emergency contacts found",
         count: 0,
       };
     }
 
-    const [longitude, latitude] = sos.location.coordinates;
+    // Retrieve the SOS user's name
+    const user = await User.findById(sos.user)
+      .select("name")
+      .lean();
+
+    const userName = user?.name || "SafeRoute AI User";
+
+    const [longitude, latitude] =
+      sos.location.coordinates;
 
     const locationLink =
       `https://www.google.com/maps?q=${latitude},${longitude}`;
 
-    const message =
-      `EMERGENCY ALERT! An SOS has been triggered on SafeRoute AI. ` +
-      `The user's location is: ${locationLink}. ` +
-      `Please try to contact them immediately.`;
+    // Keep notifications in controlled test mode
+    const emergencyMessage =
+      "TEST SOS from SafeRoute AI. No emergency. No action required.";
 
-    // Create pending notification records
+    const message =
+      `TEST ALERT - NO EMERGENCY. ` +
+      `${userName} triggered a test SOS. ` +
+      `${emergencyMessage} ` +
+      `Location: ${locationLink}.`;
+
+    // Avoid duplicate recipients
+    const uniqueContacts = [
+      ...new Map(
+        contacts.map((contact) => [
+          contact.telegramChatId,
+          contact,
+        ])
+      ).values(),
+    ];
+
+    // Create individual notification history records
     const notifications = await Notification.insertMany(
-      contacts.map((contact) => ({
+      uniqueContacts.map((contact) => ({
         user: sos.user,
         sos: sos._id,
         emergencyContact: contact._id,
         recipientName: contact.name,
         recipientPhone: contact.phone,
-        channel: "sms",
+        recipientChatId: contact.telegramChatId,
+        channel: "telegram",
         message,
         status: "pending",
       }))
     );
 
-    // Process each notification using mock SMS
     const processedNotifications = [];
 
-    for (const notification of notifications) {
-      const smsResult = await sendMockSMS({
-        to: notification.recipientPhone,
-        message: notification.message,
-      });
+    let sent = 0;
+    let failed = 0;
 
-      notification.status = smsResult.success
-        ? "simulated"
-        : "failed";
+    // Process multiple recipients concurrently
+    await Promise.all(
+      notifications.map(async (notification) => {
+        let result;
 
-      notification.providerMessageId =
-        smsResult.providerMessageId;
+        try {
+          // Recheck consent immediately before sending
+          const verifiedContact =
+            await EmergencyContact.findOne({
+              _id: notification.emergencyContact,
+              user: sos.user,
+              telegramVerified: true,
+              telegramEnabled: true,
+              telegramChatId:
+                notification.recipientChatId,
+            }).lean();
 
-      notification.failureReason = smsResult.success
-        ? null
-        : smsResult.message;
+          if (!verifiedContact) {
+            result = {
+              success: false,
+              message:
+                "Recipient consent is no longer valid",
+              providerMessageId: null,
+            };
+          } else {
+            result = await sendTelegramNotification({
+              chatId: notification.recipientChatId,
+              userId: sos.user,
+              contactId: notification.emergencyContact,
+              userName,
+              message: emergencyMessage,
+              latitude,
+              longitude,
+              notificationId: notification._id,
+              timestamp: sos.createdAt.toISOString(),
+              test: true,
+            });
+          }
+        } catch {
+          result = {
+            success: false,
+            message: "Notification processing failed",
+            providerMessageId: null,
+          };
+        }
 
-      await notification.save();
+        if (result.success) {
+          notification.status = "sent";
 
-      processedNotifications.push(notification);
-    }
+          notification.providerMessageId =
+            result.providerMessageId;
+
+          notification.failureReason = null;
+          notification.sentAt = new Date();
+
+          sent++;
+        } else {
+          notification.status = "failed";
+          notification.providerMessageId = null;
+          notification.failureReason = result.message;
+          notification.sentAt = null;
+
+          failed++;
+        }
+
+        await notification.save();
+
+        processedNotifications.push(notification);
+      })
+    );
 
     return {
-      success: true,
-      message: "Mock SMS processing completed",
+      success: failed === 0 && sent > 0,
+      message:
+        `Telegram notifications: ${sent} sent, ` +
+        `${failed} failed or unconfirmed`,
       count: processedNotifications.length,
+      sent,
+      failed,
       notifications: processedNotifications,
     };
   } catch (error) {
-    console.error("Create SOS Notifications Error:", error);
+    console.error(
+      "Create SOS Notifications Error:",
+      error.name
+    );
+
     throw error;
   }
 };

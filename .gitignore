@@ -1,1 +1,38 @@
+# Dependencies
 node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Production builds
+dist/
+build/
+.vite/
+
+# Logs
+*.log
+
+# Temporary backups
+*.bak
+*.backup.js
+*.search.bak
+
+# OpenStreetMap datasets
+/server/data/
+*.osm.pbf
+
+# Local n8n data
+.n8n/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Accidental root-level source folder
+/src/
+# Temporary and duplicate project files
+/client/Home.friend-backup.jsx
+/client/client/
+/server/src/scripts/seedHelpCentres.jscode

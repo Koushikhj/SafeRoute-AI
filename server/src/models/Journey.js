@@ -21,16 +21,54 @@ const journeySchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Route distance in kilometres
     distance: {
       type: Number,
       default: 0,
       min: 0,
     },
 
+    // Estimated route duration in minutes
     duration: {
       type: Number,
       default: 0,
       min: 0,
+    },
+
+    // Selected route geometry [longitude, latitude]
+    routeCoordinates: {
+      type: [[Number]],
+      default: [],
+      validate: {
+        validator: (coordinates) =>
+          Array.isArray(coordinates) &&
+          (
+            coordinates.length === 0 ||
+            (
+              coordinates.length >= 2 &&
+              coordinates.length <= 50000 &&
+              coordinates.every(
+                (point) =>
+                  Array.isArray(point) &&
+                  point.length === 2 &&
+                  Number.isFinite(point[0]) &&
+                  Number.isFinite(point[1]) &&
+                  point[0] >= -180 &&
+                  point[0] <= 180 &&
+                  point[1] >= -90 &&
+                  point[1] <= 90
+              )
+            )
+          ),
+        message: "Invalid route coordinates",
+      },
+    },
+
+    // Associated safety assessment
+    safetyScore: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "SafetyScore",
+      default: null,
     },
 
     status: {

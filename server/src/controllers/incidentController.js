@@ -262,3 +262,25 @@ export const updateIncidentStatus = async (req, res) => {
     });
   }
 };
+// GET ALL INCIDENTS (ADMIN ONLY)
+export const getAllIncidents = async (req, res) => {
+  try {
+    const incidents = await Incident.find()
+      .populate("reportedBy", "name")
+      .sort({ createdAt: -1 })
+      .limit(200);
+
+    return res.status(200).json({
+      success: true,
+      count: incidents.length,
+      incidents,
+    });
+  } catch (error) {
+    console.error("Get All Incidents Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching all incidents",
+    });
+  }
+};

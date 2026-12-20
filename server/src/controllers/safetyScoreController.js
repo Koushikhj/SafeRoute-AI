@@ -2,6 +2,7 @@
 import mongoose from "mongoose";
 import SafetyScore from "../models/SafetyScore.js";
 import Journey from "../models/Journey.js";
+import { calculateRouteSafety } from "../services/safetyScoreService.js";
 
 const handleSafetyScoreError = (res, error, operation) => {
   console.error(`${operation} Error:`, error);
@@ -266,6 +267,103 @@ export const deleteSafetyScore = async (req, res) => {
       res,
       error,
       "Delete Safety Score"
+    );
+  }
+};
+
+// AUTOMATIC ROUTE SAFETY CALCULATION
+export const calculateSafetyScore = async (req, res) => {
+  try {
+   const {
+  coordinates,
+  journey,
+  save = true,
+} = req.body ?? {};
+
+    // Validate optional journey ownership
+    if (journey) {
+      if (!mongoose.isValidObjectId(journey)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid journey ID",
+        });
+      }
+
+      const existingJourney = await Journey.findOne({
+        _id: journey,
+        user: req.user.id,
+      });
+
+      if (!existingJourney) {
+        return res.status(404).json({
+          success: false,
+          message: "Journey not found or access denied",
+        });
+      }
+    }
+
+    // Calculate score using backend data sources
+    const result = await calculateRouteSafety(
+      coordinates
+    );
+    // Return assessment without saving during route comparison
+if (save === false) {
+  return res.status(200).json({
+    success: true,
+    message: "Route safety score calculated successfully",
+    safetyScore: {
+      score: result.score,
+      riskLevel: result.riskLevel,
+      factors: result.factors,
+      recommendations: result.recommendations,
+      evaluatedAt: result.evaluatedAt,
+    },
+    analysis: {
+      assessmentType: result.assessmentType,
+      sampledPoints: result.sampledPoints,
+      unavailableFactors: result.unavailableFactors,
+      dataSourcesResponded:
+        result.unavailableFactors.length === 0,
+    },
+  });
+}
+
+    // Store calculated safety score
+    const safetyScore = await SafetyScore.create({
+      user: req.user.id,
+      journey: journey || undefined,
+      score: result.score,
+      riskLevel: result.riskLevel,
+      factors: result.factors,
+      recommendations: result.recommendations,
+      evaluatedAt: result.evaluatedAt,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Route safety score calculated successfully",
+      safetyScore,
+      analysis: {
+        assessmentType: result.assessmentType,
+        sampledPoints: result.sampledPoints,
+        unavailableFactors: result.unavailableFactors,
+        dataSourcesResponded:
+          result.unavailableFactors.length === 0,
+      },
+    });
+
+  } catch (error) {
+    if (error.statusCode === 400) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    return handleSafetyScoreError(
+      res,
+      error,
+      "Calculate Route Safety Score"
     );
   }
 };

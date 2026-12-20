@@ -35,9 +35,17 @@ const notificationSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Telegram recipient
+    recipientChatId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
+    // Support existing SMS and new Telegram records
     channel: {
       type: String,
-      enum: ["sms"],
+      enum: ["sms", "telegram"],
       default: "sms",
       required: true,
     },
@@ -49,11 +57,11 @@ const notificationSchema = new mongoose.Schema(
     },
 
     status: {
-  type: String,
-  enum: ["pending", "simulated", "sent", "failed"],
-  default: "pending",
-  required: true,
-},
+      type: String,
+      enum: ["pending", "simulated", "sent", "failed"],
+      default: "pending",
+      required: true,
+    },
 
     providerMessageId: {
       type: String,
